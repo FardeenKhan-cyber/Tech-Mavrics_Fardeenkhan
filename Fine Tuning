@@ -1,0 +1,39 @@
+from transformers import (AutoTokenizer, AutoModelForSequenceClassification,
+                           TrainingArguments, Trainer)
+from datasets import Dataset
+import numpy as np
+from sklearn.metrics import accuracy_score, f1_score
+
+MODEL = "distilbert-base-uncased"
+LABELS = {"negative": 0, "neutral": 1, "positive": 2}
+
+tokenizer = AutoTokenizer.from_pretrained(MODEL)
+model = AutoModelForSequenceClassification.from_pretrained(MODEL, num_labels=3)
+
+def tokenize(batch):
+    return tokenizer(batch["text"], truncation=True, padding="max_length", max_length=128)
+
+def encode_labels(row):
+    row["label"] = LABELS[row["label"]]
+    return row
+
+train_ds = Dataset.from_pandas(train[["text","label"]]).map(encode_labels).map(tokenize, batched=True)
+val_ds   = Dataset.from_pandas(val[["text","label"]]).map(encode_labels).map(tokenize, batched=True)
+
+def compute_metrics(p):
+    preds = np.argmax(p.predictions, axis=1)
+    return {"accuracy": accuracy_score(p.label_ids, preds),
+            "f1_macro": f1_score(p.label_ids, preds, average="macro")}
+
+args = TrainingArguments(
+    output_dir="sentiment_model",
+    num_train_epochs=4,
+    per_device_train_batch_size=16,
+    learning_rate=2e-5,
+    evaluation_strategy="epoch",
+    save_strategy="best",
+    load_best_model_at_end=True,
+)
+Trainer(model=model, args=args, train_dataset=train_ds,
+        eval_dataset=val_ds, compute_metrics=compute_metrics).train()
+model.save_pretrained("sentiment_model_final")
