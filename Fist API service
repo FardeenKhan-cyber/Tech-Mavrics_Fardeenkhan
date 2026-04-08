@@ -1,0 +1,18 @@
+from fastapi import FastAPI
+from pydantic import BaseModel
+from transformers import pipeline
+
+clf = pipeline("text-classification", model="sentiment_model_final",
+               tokenizer="distilbert-base-uncased", return_all_scores=True)
+ID2LABEL = {0: "negative", 1: "neutral", 2: "positive"}
+app = FastAPI()
+
+class ReviewIn(BaseModel):
+    text: str
+
+@app.post("/predict")
+def predict(body: ReviewIn):
+    scores = clf(body.text)[0]
+    top    = max(scores, key=lambda x: x["score"])
+    return {"label": top["label"], "confidence": round(top["score"], 3),
+            "all_scores": scores}
