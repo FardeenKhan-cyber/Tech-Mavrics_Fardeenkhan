@@ -1,0 +1,17 @@
+import pandas as pd, re
+from langdetect import detect
+
+df = pd.read_csv("raw_reviews.csv")
+
+def clean(text):
+    text = re.sub(r"<[^>]+>", " ", text)          # strip HTML
+    text = re.sub(r"http\S+", "", text)            # remove URLs
+    text = re.sub(r"[^\w\s.,!?]", " ", text)      # remove noise
+    text = re.sub(r"\s+", " ", text).strip().lower()
+    return text
+
+df["text"] = df["text"].apply(clean)
+df = df[df["text"].str.len() > 15]                 # min length
+df = df[df["text"].apply(lambda t: detect(t) == "en")]  # English only
+df = df.drop_duplicates(subset="text").reset_index(drop=True)
+df.to_csv("clean_reviews.csv", index=False)
